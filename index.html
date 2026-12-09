@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Digit Radar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: phone-first stack of glass terminal panels; two columns on wide screens.
+   Look: deep navy void, electric-blue and cyan neon, synthwave sun + grid behind the P/L curve. */
+:root{
+  --bg0:#02040c; --bg1:#050c22;
+  --panel:rgba(6,14,36,.80); --panel2:rgba(11,24,58,.70);
+  --line:rgba(60,125,255,.26); --line2:rgba(70,160,255,.55);
+  --blue:#2f7bff; --cyan:#27e1ff; --ice:#a9d3ff; --indigo:#5b4dff;
+  --text:#dbe8ff; --muted:#7a90bf; --dim:#4a5f8c;
+  --win:#2dffb3; --loss:#ff4f7b; --warn:#ffc04d;
+  --r-green:#2dffb3; --r-blue:#3b8bff; --r-yellow:#ffd23f; --r-red:#ff4f6d; --r-none:#27407c;
+  --display:"Chakra Petch",ui-sans-serif,system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{background:var(--bg0)}
+body{
+  margin:0;min-height:100vh;color:var(--text);font:13px/1.45 var(--mono);
+  background:
+    radial-gradient(900px 520px at 85% -10%,rgba(47,123,255,.30),transparent 60%),
+    radial-gradient(700px 520px at -10% 25%,rgba(91,77,255,.18),transparent 60%),
+    linear-gradient(180deg,var(--bg1),var(--bg0) 65%);
+  background-attachment:fixed;-webkit-font-smoothing:antialiased;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(60,125,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(60,125,255,.055) 1px,transparent 1px);
+  background-size:44px 44px;-webkit-mask-image:linear-gradient(180deg,#000,transparent 75%);mask-image:linear-gradient(180deg,#000,transparent 75%);
+}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.app{position:relative;max-width:1100px;margin:0 auto;padding-block:14px 56px;padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(145deg,rgba(47,123,255,.35),rgba(10,20,60,.9));border:1px solid var(--line2);box-shadow:0 0 22px rgba(47,123,255,.45)}
+.brand{min-width:0;flex:1}
+.brand h1{margin:0;font:700 20px/1 var(--display);letter-spacing:.14em;text-shadow:0 0 14px rgba(39,225,255,.55)}
+.brand p{margin:4px 0 0;font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line2);background:rgba(10,24,64,.7);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--win);box-shadow:0 0 10px var(--win);animation:pulse 1.6s infinite}
+.pill.sim i{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.pill.off i,.pill.wait i{background:var(--loss);box-shadow:0 0 10px var(--loss)}
+.pill.wait i{background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+@keyframes pulse{50%{opacity:.35}}
+
+/* ticker */
+.tick{overflow:hidden;border:1px solid var(--line);border-radius:12px;background:rgba(5,12,32,.7);margin-bottom:14px;white-space:nowrap}
+.track{display:inline-flex;gap:28px;padding:8px 0;animation:marquee 60s linear infinite;will-change:transform}
+.tick:hover .track{animation-play-state:paused}
+@keyframes marquee{to{transform:translateX(-50%)}}
+.ti{display:inline-flex;gap:8px;align-items:baseline;font-size:11.5px}
+.ti b{font-weight:700;color:var(--ice)}
+.ti .px{color:var(--text)}
+.ti .up{color:var(--win)}.ti .dn{color:var(--loss)}
+.ti .dg{padding:0 6px;border-radius:5px;border:1px solid var(--line2);color:var(--cyan)}
+
+/* grid */
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"hero" "focus" "controls" "board" "log"}
+@media(min-width:900px){
+  .grid{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);
+    grid-template-areas:"hero controls" "focus board" "log board"}
+}
+.panel{position:relative;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;
+  box-shadow:0 0 0 1px rgba(0,0,0,.45) inset,0 0 36px rgba(47,123,255,.10);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.phead{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}.d1{background:#ff5f7a}.d2{background:#ffc04d}.d3{background:#2dffb3}
+.phead .ttl{margin-left:8px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbody{padding:14px}
+.tag-live{color:var(--cyan)}
+
+/* hero */
+.hero-main{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hero-left{min-width:0}
+.eyebrow{font-size:10px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+.mkt{font:700 26px/1.1 var(--display);margin:6px 0 2px;letter-spacing:.02em;overflow-wrap:anywhere}
+.contract{display:inline-flex;align-items:center;gap:8px;margin-top:4px;padding:3px 10px;border-radius:8px;border:1px solid var(--line2);background:rgba(47,123,255,.15);color:var(--ice);font-weight:700;letter-spacing:.14em;font-size:12px}
+.big{font:700 58px/1 var(--display);margin-top:12px;color:var(--cyan);text-shadow:0 0 22px rgba(39,225,255,.6),0 0 2px #fff4;font-variant-numeric:tabular-nums}
+.big small{font-size:26px;margin-left:2px}
+.sub{color:var(--muted);font-size:11px;margin-top:4px}
+.sub b{font-weight:700}
+.up{color:var(--win)}.dn{color:var(--loss)}.neu{color:var(--ice)}
+.ring{position:relative;width:112px;height:112px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.ring .trk{fill:none;stroke:rgba(70,130,255,.18);stroke-width:9}
+.ring .bar{fill:none;stroke:url(#ringG);stroke-width:9;stroke-linecap:round;filter:drop-shadow(0 0 7px rgba(39,225,255,.7));transition:stroke-dasharray .5s}
+.ring .mk{stroke:#fff;stroke-width:2.4}
+.ring .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring .mid b{font:700 22px/1 var(--display);color:var(--ice)}
+.ring .mid span{font-size:8.5px;letter-spacing:.16em;color:var(--muted);margin-top:4px;text-transform:uppercase}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.tile{padding:8px 9px;border-radius:12px;border:1px solid var(--line);background:var(--panel2)}
+.tile>span{display:block;font-size:8.5px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.tile b{display:block;margin-top:3px;font:700 17px/1.1 var(--display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.chart{margin-top:14px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:linear-gradient(180deg,rgba(8,18,50,.9),rgba(3,8,24,.9));position:relative}
+.chart svg{display:block;width:100%;height:auto}
+.chart .cap{position:absolute;left:10px;top:8px;font-size:9px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.chart .cap2{position:absolute;right:10px;top:8px;font-size:9px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.curve{filter:drop-shadow(0 0 5px rgba(39,225,255,.85))}
+.status{margin-top:12px;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:rgba(10,24,64,.6);min-width:0}
+.status .steps{display:flex;gap:5px;flex:none}
+.status .steps i{width:22px;height:6px;border-radius:3px;background:var(--r-none)}
+.status .steps i.on{background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.status .msg{min-width:0;font-size:11.5px;overflow-wrap:anywhere}
+.status.go{border-color:var(--win);background:rgba(45,255,179,.12);animation:flash 1s infinite}
+.status.go .steps i{background:var(--win);box-shadow:0 0 10px var(--win)}
+.status.go .msg{color:var(--win);font-weight:700;letter-spacing:.04em}
+@keyframes flash{50%{box-shadow:0 0 26px rgba(45,255,179,.45)}}
+.botset{margin-top:10px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.botset code{display:inline-block;margin-top:2px;padding:3px 9px;border-radius:7px;border:1px dashed var(--line2);color:var(--ice);background:rgba(47,123,255,.1)}
+
+/* focus panel */
+.focus-top{display:flex;gap:14px;align-items:stretch}
+.hud{position:relative;width:132px;height:132px;flex:none;--rc:var(--cyan)}
+.hud svg{width:100%;height:100%;overflow:visible}
+.hud .o{fill:none;stroke:var(--rc);stroke-width:1.4;opacity:.85;filter:drop-shadow(0 0 5px var(--rc))}
+.hud .i{fill:rgba(47,123,255,.10);stroke:rgba(70,140,255,.5);stroke-width:1}
+.hud .sp{fill:none;stroke:var(--rc);stroke-width:1.6;stroke-dasharray:3 8;transform-origin:60px 60px;animation:spin 14s linear infinite}
+.hud .br{fill:none;stroke:var(--rc);stroke-width:2}
+.hud .cr{stroke:rgba(150,200,255,.35);stroke-width:1}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hud .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.hud .mid b{font:700 50px/1 var(--display);color:#fff;text-shadow:0 0 18px var(--rc)}
+.hud .mid span{margin-top:4px;font-size:8.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+.intel{flex:1;min-width:0;border:1px solid var(--line2);border-radius:14px;padding:10px 12px;background:rgba(7,16,44,.7)}
+.intel h3{margin:0 0 6px;font:600 10.5px/1.3 var(--mono);letter-spacing:.14em;color:var(--cyan);text-transform:uppercase;overflow-wrap:anywhere}
+.chk{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:11.5px}
+.chk li{display:flex;gap:8px;align-items:flex-start;color:var(--muted)}
+.chk li::before{content:"";flex:none;width:14px;height:14px;margin-top:1px;border-radius:5px;border:1.5px solid var(--dim)}
+.chk li.on{color:var(--text)}
+.chk li.on::before{border-color:var(--win);background:var(--win) center/10px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.5l2.4 2.4L8.5 2.5' fill='none' stroke='%2302101a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");box-shadow:0 0 10px rgba(45,255,179,.6)}
+.intel .meta{margin-top:8px;font-size:10px;color:var(--dim);line-height:1.6}
+.bars{margin-top:14px;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;align-items:end;height:128px}
+.bc{display:grid;grid-template-rows:14px 1fr 20px;height:100%;text-align:center;min-width:0}
+.bc .pc{font-size:9px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bc .col{position:relative;display:flex;align-items:flex-end}
+.bc .fill{width:100%;border-radius:6px 6px 3px 3px;background:var(--r-none);transition:height .4s}
+.bc.g .fill{background:var(--r-green);box-shadow:0 0 12px rgba(45,255,179,.55)}
+.bc.b .fill{background:var(--r-blue);box-shadow:0 0 12px rgba(59,139,255,.55)}
+.bc.y .fill{background:var(--r-yellow);box-shadow:0 0 12px rgba(255,210,63,.5)}
+.bc.r .fill{background:var(--r-red);box-shadow:0 0 12px rgba(255,79,109,.55)}
+.bc .dg{display:grid;place-items:center;font:700 12px var(--display);color:var(--dim);border-radius:7px;margin-top:4px}
+.bc.w .dg{color:var(--cyan)}
+.bc.cur .dg{background:var(--cyan);color:#021018;box-shadow:0 0 14px var(--cyan)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:10px;color:var(--muted)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+
+/* controls */
+.grp{margin-bottom:14px}.grp:last-child{margin-bottom:0}
+.grp>label,.grp>.lb{display:block;font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:7px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:rgba(8,18,48,.8);font-size:11px;letter-spacing:.06em;transition:.15s}
+.chip:hover{border-color:var(--line2)}
+.chip[aria-pressed="true"]{border-color:var(--cyan);color:#fff;background:rgba(39,225,255,.16);box-shadow:0 0 12px rgba(39,225,255,.3)}
+.chip.q{border-style:dashed;color:var(--ice)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;max-width:100%}
+.seg button{padding:7px 12px;border:0;background:transparent;font-size:11px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:rgba(47,123,255,.35);color:#fff;box-shadow:inset 0 0 14px rgba(39,225,255,.25)}
+.row2{display:flex;flex-wrap:wrap;gap:14px 18px}
+details.conn{border:1px solid var(--line);border-radius:12px;padding:0 12px;background:rgba(6,14,36,.6)}
+details.conn summary{cursor:pointer;padding:10px 0;font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+details.conn .in{padding:0 0 12px;display:grid;gap:8px}
+input[type=text]{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);background:#030a1e;color:var(--text);font:inherit}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{padding:8px 12px;border-radius:9px;border:1px solid var(--line2);background:rgba(47,123,255,.18);font-size:11px;letter-spacing:.08em}
+.btn:hover{background:rgba(47,123,255,.34)}
+.hint{font-size:10.5px;color:var(--muted)}
+
+/* board */
+.bhead{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:10.5px;color:var(--muted);letter-spacing:.08em}
+.bhead b{color:var(--cyan)}
+.rows{display:grid;gap:7px}
+.rw{display:grid;grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"rk who wr" "rk dots st";gap:2px 10px;align-items:center;
+  padding:9px 11px;border-radius:12px;border:1px solid var(--line);background:rgba(8,18,48,.75);cursor:pointer;text-align:left;width:100%}
+.rw:hover{border-color:var(--line2)}
+.rw.fc{border-color:var(--cyan);box-shadow:0 0 18px rgba(39,225,255,.28);background:rgba(14,34,84,.75)}
+.rw.dim{opacity:.5}
+.rw .rk{grid-area:rk;font:700 14px var(--display);color:var(--dim);text-align:center}
+.rw.fc .rk,.rw:first-child .rk{color:var(--cyan)}
+.rw .who{grid-area:who;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rw .who em{font-style:normal;color:var(--ice);margin-left:6px;font-size:10.5px;letter-spacing:.1em}
+.rw .wr{grid-area:wr;text-align:right;font:700 16px var(--display);font-variant-numeric:tabular-nums}
+.rw .wr small{display:block;font:400 9.5px var(--mono);color:var(--muted)}
+.rw .dots{grid-area:dots;display:flex;gap:4px;align-items:center;min-height:16px}
+.rw .dots i{width:9px;height:9px;border-radius:50%;background:var(--win);box-shadow:0 0 7px rgba(45,255,179,.6)}
+.rw .dots i.l{background:var(--loss);box-shadow:0 0 7px rgba(255,79,123,.6)}
+.rw .dots i.p{background:transparent;border:1.5px solid var(--cyan);animation:pulse 1s infinite}
+.rw .dots span{font-size:10px;color:var(--dim)}
+.rw .st{grid-area:st;justify-self:end;padding:2px 8px;border-radius:6px;font-size:9.5px;letter-spacing:.14em;border:1px solid var(--line);color:var(--muted)}
+.rw .st.w{color:var(--ice);border-color:var(--line2)}
+.rw .st.a{color:var(--cyan);border-color:var(--cyan);background:rgba(39,225,255,.12)}
+.rw .st.s{color:#02150e;border-color:var(--win);background:var(--win);font-weight:700;animation:flash 1s infinite}
+.more{margin-top:10px;width:100%}
+.empty{padding:22px 10px;text-align:center;color:var(--muted)}
+
+/* terminal log */
+.term .log{height:230px;overflow:auto;padding:10px 12px;font-size:11px;line-height:1.55;background:rgba(2,6,18,.7);border-radius:0 0 18px 18px}
+.ln{display:flex;gap:8px;align-items:baseline;min-width:0}
+.ln time{color:var(--dim);flex:none}
+.ln .tg{flex:none;width:58px;font-size:10px;letter-spacing:.08em}
+.ln span{min-width:0;overflow-wrap:anywhere;color:var(--text)}
+.tg.scan{color:var(--cyan)}.tg.setup{color:var(--ice)}.tg.armed{color:var(--warn)}.tg.signal{color:var(--win)}
+.tg.win{color:var(--win)}.tg.loss{color:var(--loss)}.tg.sys{color:var(--indigo)}
+.prompt{padding:8px 12px;border-top:1px solid var(--line);font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prompt::after{content:"";display:inline-block;width:7px;height:12px;margin-left:5px;vertical-align:-2px;background:var(--cyan);animation:pulse 1s steps(2) infinite}
+
+footer{margin-top:18px;font-size:10.5px;color:var(--dim);line-height:1.6;max-width:760px}
+
+@media(max-width:480px){
+  .mkt{font-size:22px}.big{font-size:48px}.ring{width:92px;height:92px}.ring .mid b{font-size:18px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .focus-top{flex-direction:column;align-items:center}.intel{width:100%}
+  .brand h1{font-size:17px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="logo" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#27e1ff" stroke-width="1.6"><circle cx="13" cy="13" r="10"/><circle cx="13" cy="13" r="5.5" opacity=".7"/><path d="M13 13L21 7" stroke-linecap="round"/><circle cx="19" cy="17" r="1.6" fill="#27e1ff" stroke="none"/></svg>
+    </div>
+    <div class="brand">
+      <h1>DIGIT RADAR</h1>
+      <p>//deriv terminal · synthetic indices · live scan</p>
+    </div>
+    <span class="pill wait" id="state"><i></i><span id="stateTxt">Connecting</span></span>
+  </header>
+
+  <div class="tick" aria-label="Live prices"><div class="track" id="track"></div></div>
+
+  <main class="grid">
+    <!-- HERO -->
+    <section class="panel" style="grid-area:hero" aria-live="polite">
+      <div class="phead"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i><span class="ttl" id="heroTtl">Top setup · last 100 ticks</span><span class="tag-live" id="armedCt"></span></div>
+      <div class="pbody">
+        <div class="hero-main">
+          <div class="hero-left">
+            <div class="eyebrow" id="heroEy">Best market now</div>
+            <div class="mkt" id="heroMkt">Scanning…</div>
+            <div class="contract" id="heroCon" hidden></div>
+            <div class="big" id="heroBig">--</div>
+            <div class="sub" id="heroSub">collecting the last ticks from every market</div>
+          </div>
+          <div class="ring" aria-hidden="true">
+            <svg viewBox="0 0 100 100">
+              <defs><linearGradient id="ringG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f7bff"/><stop offset="1" stop-color="#27e1ff"/></linearGradient></defs>
+              <circle class="trk" cx="50" cy="50" r="42"/>
+              <circle class="bar" id="ringBar" cx="50" cy="50" r="42" stroke-dasharray="0 264"/>
+              <line class="mk" id="ringMk" x1="50" y1="3" x2="50" y2="15" transform="rotate(0 50 50)" opacity="0"/>
+            </svg>
+            <div class="mid"><b id="ringTxt">--</b><span>vs base</span></div>
+          </div>
+        </div>
+        <div class="tiles">
+          <div class="tile"><span>Trades</span><b id="tTrades">--</b></div>
+          <div class="tile"><span>Win / Loss</span><b id="tWL">--</b></div>
+          <div class="tile"><span>Baseline</span><b id="tBase">--</b></div>
+          <div class="tile"><span>Est. P/L</span><b id="tPnl">--</b></div>
+        </div>
+        <div class="chart">
+          <span class="cap">Est. P/L · flat stake</span><span class="cap2" id="chartCap">last 100 ticks</span>
+          <svg id="chart" viewBox="0 0 600 190" preserveAspectRatio="none" role="img" aria-label="Estimated profit curve for the top setup"></svg>
+        </div>
+        <div class="status" id="status"><div class="steps"><i></i><i></i><i></i></div><div class="msg" id="statusMsg">Waiting for data…</div></div>
+        <div class="botset" id="botset"></div>
+      </div>
+    </section>
+
+    <!-- FOCUS -->
+    <section class="panel" style="grid-area:focus">
+      <div class="phead"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i><span class="ttl">Target lock</span><span id="pinTag"></span></div>
+      <div class="pbody">
+        <div class="focus-top">
+          <div class="hud" id="hud">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="i" cx="60" cy="60" r="40"/>
+              <circle class="o" cx="60" cy="60" r="52"/>
+              <circle class="sp" cx="60" cy="60" r="46"/>
+              <line class="cr" x1="60" y1="2" x2="60" y2="18"/><line class="cr" x1="60" y1="102" x2="60" y2="118"/>
+              <line class="cr" x1="2" y1="60" x2="18" y2="60"/><line class="cr" x1="102" y1="60" x2="118" y2="60"/>
+              <path class="br" d="M8 24V8h16M96 8h16v16M112 96v16H96M24 112H8V96"/>
+            </svg>
+            <div class="mid"><b id="hudDg">-</b><span id="hudLb">last digit</span></div>
+          </div>
+          <div class="intel">
+            <h3 id="intelH">Intel</h3>
+            <ul class="chk" id="chk">
+              <li>Cursor lands on a red or yellow bar</li>
+              <li>Then a lower digit</li>
+              <li>Then an upper digit: run the bot</li>
+            </ul>
+            <div class="meta" id="intelMeta"></div>
+          </div>
+        </div>
+        <div class="bars" id="bars"></div>
+        <div class="legend">
+          <span><i style="background:var(--r-green)"></i>highest</span>
+          <span><i style="background:var(--r-blue)"></i>2nd highest</span>
+          <span><i style="background:var(--r-yellow)"></i>2nd lowest</span>
+          <span><i style="background:var(--r-red)"></i>lowest</span>
+          <span style="color:var(--cyan)">cyan digit = upper (wins)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTROLS -->
+    <section class="panel" style="grid-area:controls">
+      <div class="phead"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i><span class="ttl">Scan settings</span></div>
+      <div class="pbody">
+        <div class="grp">
+          <span class="lb">Contracts to scan</span>
+          <div class="chips" id="cChips"></div>
+          <div class="chips" style="margin-top:6px">
+            <button class="chip q" data-set="over">Over 1·2·3</button>
+            <button class="chip q" data-set="under">Under 9·8·7</button>
+            <button class="chip q" data-set="all">All six</button>
+          </div>
+        </div>
+        <div class="grp row2">
+          <div><span class="lb" style="display:block;font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:7px">Look back</span>
+            <div class="seg" id="sLook"><button data-v="50">50</button><button data-v="100">100</button><button data-v="200">200</button></div></div>
+          <div><span class="lb" style="display:block;font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:7px">Bars that count</span>
+            <div class="seg" id="sCut"><button data-v="1">Red</button><button data-v="2">Red + yellow</button></div></div>
+        </div>
+        <div class="grp row2">
+          <div><span class="lb" style="display:block;font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:7px">Min trades</span>
+            <div class="seg" id="sMin"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+          <div><span class="lb" style="display:block;font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:7px">Rank by</span>
+            <div class="seg" id="sSort"><button data-v="fit">Fit</button><button data-v="wr">Win rate</button><button data-v="trades">Trades</button></div></div>
+        </div>
+        <div class="grp">
+          <span class="lb">Markets</span>
+          <div class="chips" id="mChips"></div>
+        </div>
+        <div class="grp row2">
+          <button class="chip" id="bArmed" aria-pressed="true">Armed setups first</button>
+          <button class="chip" id="bSound" aria-pressed="false">Alert on signal</button>
+        </div>
+        <details class="conn" id="conn">
+          <summary>Connection</summary>
+          <div class="in">
+            <label class="hint" for="inApp">Deriv app ID (old address only)</label>
+            <input type="text" id="inApp" inputmode="numeric" autocomplete="off">
+            <label class="hint" for="inEp">WebSocket address</label>
+            <input type="text" id="inEp" autocomplete="off" spellcheck="false">
+            <div class="btns"><button class="btn" id="bConn">Reconnect</button><button class="btn" id="bSim">Use simulated feed</button></div>
+            <div class="hint">Uses the public Deriv market feed. No login, and this page cannot trade. If the first address fails it tries the other one automatically.</div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- BOARD -->
+    <section class="panel" style="grid-area:board">
+      <div class="phead"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i><span class="ttl">Scan results</span><span id="boardCt"></span></div>
+      <div class="pbody">
+        <div class="bhead"><span id="boardSub">ranked by fit with the strategy</span><span id="boardArm"></span></div>
+        <div class="rows" id="rows"></div>
+        <button class="chip more" id="bMore" hidden></button>
+      </div>
+    </section>
+
+    <!-- LOG -->
+    <section class="panel term" style="grid-area:log">
+      <div class="phead"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i><span class="ttl">radar@deriv:~/scan</span><span class="tag-live">live</span></div>
+      <div class="log" id="log" role="log" aria-live="off"></div>
+      <div class="prompt">radar@deriv:~/scan $ watch --live --lookback <span id="pLook">100</span></div>
+    </section>
+  </main>
+
+  <footer>Digits on Deriv synthetic indices are random. This page shows which markets matched your entry pattern most recently, which is useful for choosing where to look first. A good recent run does not make the next trade more likely to win. Payouts and the P/L curve are estimates. Try everything on a demo account first.</footer>
+</div>
+
+<script>
+(()=>{
+"use strict";
+/* ---------- constants ---------- */
+const MARKETS=[
+  {s:"R_10",n:"V10",f:"Volatility 10"},{s:"R_25",n:"V25",f:"Volatility 25"},{s:"R_50",n:"V50",f:"Volatility 50"},
+  {s:"R_75",n:"V75",f:"Volatility 75"},{s:"R_100",n:"V100",f:"Volatility 100"},
+  {s:"1HZ10V",n:"V10·1s",f:"Volatility 10 (1s)"},{s:"1HZ25V",n:"V25·1s",f:"Volatility 25 (1s)"},
+  {s:"1HZ50V",n:"V50·1s",f:"Volatility 50 (1s)"},{s:"1HZ75V",n:"V75·1s",f:"Volatility 75 (1s)"},
+  {s:"1HZ100V",n:"V100·1s",f:"Volatility 100 (1s)"}
+];
+const CONTRACTS=[
+  {id:"O1",type:"over",b:1},{id:"O2",type:"over",b:2},{id:"O3",type:"over",b:3},
+  {id:"U9",type:"under",b:9},{id:"U8",type:"under",b:8},{id:"U7",type:"under",b:7}
+];
+const W=1000, KEEP=1600, HIST=1200;
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const mName=s=>(MARKETS.find(m=>m.s===s)||{n:s}).n;
+const cLabel=c=>c.type.toUpperCase()+" "+c.b;
+const baseP=c=>c.type==="over"?(9-c.b)/10:c.b/10;
+const isWin=(c,x)=>c.type==="over"?x>c.b:x<c.b;
+
+/* ---------- persisted settings ---------- */
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const NEW_EP="wss://api.derivws.com/trading/v1/options/ws/public",OLD_EP="wss://ws.derivws.com/websockets/v3";
+const defaults={v:2,appId:"1089",endpoint:NEW_EP,lookback:100,cut:2,minTrades:3,sort:"fit",armedFirst:true,sound:false,
+  contracts:["O1","O2","O3"],markets:MARKETS.map(m=>m.s)};
+let cfg=Object.assign({},defaults);
+try{const s=JSON.parse(lsGet("digitRadar.cfg")||"{}");cfg=Object.assign(cfg,s)}catch(e){}
+if(cfg.v!==2){cfg.endpoint=NEW_EP;cfg.v=2}
+cfg.sound=false;
+const save=()=>lsSet("digitRadar.cfg",JSON.stringify(cfg));
+
+/* ---------- data ---------- */
+const buf={};          // sym -> {d:[],t:[],px:null,prev:null,pip:2}
+let mode="ws";         // ws | sim
+let ws=null,pingT=null,retryT=null,fails=0,simTimers=[];
+let cands=[],info={},pinned=null,showAll=false;
+const prevState={},sigAt={};
+let lastTop=null,dirty=false;
+
+/* ---------- log ---------- */
+const logEl=$("#log");
+const hhmmss=()=>new Date().toLocaleTimeString([], {hour12:false});
+function log(tag,msg){
+  const near=logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<50;
+  const ln=document.createElement("div");ln.className="ln";
+  const t=document.createElement("time");t.textContent=hhmmss();
+  const g=document.createElement("b");g.className="tg "+tag.toLowerCase();g.textContent=tag;
+  const sp=document.createElement("span");sp.textContent=msg;
+  ln.append(t,g,sp);logEl.appendChild(ln);
+  while(logEl.children.length>90)logEl.removeChild(logEl.firstChild);
+  if(near)logEl.scrollTop=logEl.scrollHeight;
+}
+
+/* ---------- connection state ---------- */
+function setState(kind,txt){
+  const p=$("#state");p.className="pill "+kind;$("#stateTxt").textContent=txt;
+}
+function feeds(){return MARKETS.filter(m=>buf[m.s]&&buf[m.s].d.length>30).length}
+function updateState(){
+  if(mode==="sim")return setState("sim","Simulated · "+feeds()+"/10");
+  if(ws&&ws.readyState===1)return setState("",("Live · "+feeds()+"/10"));
+  if(ws&&ws.readyState===0)return setState("wait","Connecting");
+  setState("off","Offline");
+}
+
+function pushTick(sym,quote,epoch,pip){
+  let b=buf[sym];if(!b)return;
+  if(b.t.length&&epoch<=b.t[b.t.length-1])return;
+  b.pip=pip??b.pip;
+  const dg=Number(Number(quote).toFixed(b.pip).slice(-1));
+  b.prev=b.px;b.px=Number(quote);
+  b.d.push(dg);b.t.push(epoch);
+  if(b.d.length>KEEP){b.d.splice(0,b.d.length-KEEP);b.t.splice(0,b.t.length-KEEP)}
+  touch();
+}
+function loadHistory(sym,prices,times,pip){
+  const d=prices.map(p=>Number(Number(p).toFixed(pip).slice(-1)));
+  buf[sym]={d:d.slice(-KEEP),t:times.slice(-KEEP),px:Number(prices[prices.length-1]),prev:Number(prices[prices.length-2]),pip};
+  touch();
+}
+MARKETS.forEach(m=>buf[m.s]={d:[],t:[],px:null,prev:null,pip:2});
+
+/* live websocket */
+function stopWs(){
+  clearInterval(pingT);clearTimeout(retryT);
+  if(ws){ws.onclose=null;ws.onmessage=null;ws.onerror=null;try{ws.close()}catch(e){}ws=null}
+}
+function connect(){
+  stopSim();stopWs();mode="ws";
+  const useAlt=fails%2===1;
+  const ep=useAlt?(cfg.endpoint===NEW_EP?OLD_EP:NEW_EP):cfg.endpoint;
+  const url=ep.includes("/trading/v1/")?ep:ep.replace(/\?.*$/,"")+"?app_id="+encodeURIComponent(cfg.appId);
+  const host=ep.replace(/^wss?:\/\//,"").split("/")[0];
+  let opened=false;
+  updateState();log("SYS","Connecting to "+host+"…");
+  try{ws=new WebSocket(url)}catch(e){log("SYS","Cannot open "+host);fails++;scheduleRetry();return}
+  const mine=ws;setState("wait","Connecting");
+  ws.onopen=()=>{
+    opened=true;fails=0;updateState();log("SYS","Connected to "+host+". Loading the last "+HIST+" ticks for 10 markets…");
+    MARKETS.forEach(m=>mine.send(JSON.stringify({ticks_history:m.s,adjust_start_time:1,count:HIST,end:"latest",style:"ticks",subscribe:1})));
+    pingT=setInterval(()=>{if(mine.readyState===1)mine.send('{"ping":1}')},30000);
+  };
+  ws.onmessage=ev=>{
+    let m;try{m=JSON.parse(ev.data)}catch(e){return}
+    if(m.error){
+      log("SYS","API: "+(m.error.message||m.error.code));
+      if(m.error.code==="InvalidAppID")log("SYS","Open Connection settings and enter a valid app ID.");
+      return;
+    }
+    if(m.msg_type==="history"&&m.history){
+      const sym=m.echo_req&&m.echo_req.ticks_history;
+      if(sym&&buf[sym]){loadHistory(sym,m.history.prices,m.history.times,m.pip_size??2);updateState()}
+    }else if(m.msg_type==="tick"&&m.tick){
+      pushTick(m.tick.symbol,m.tick.quote,m.tick.epoch,m.tick.pip_size);
+    }
+  };
+  ws.onerror=()=>{};
+  ws.onclose=ev=>{
+    clearInterval(pingT);
+    if(mode!=="ws"||mine!==ws)return;
+    if(!opened){fails++;log("SYS","Could not reach "+host+(ev&&ev.code?" (code "+ev.code+")":"")+". "+(fails<4?"Trying the other address…":"Check your internet or use the simulated feed."))}
+    else log("SYS","Connection lost. Reconnecting…");
+    updateState();scheduleRetry();
+  };
+}
+function scheduleRetry(){clearTimeout(retryT);retryT=setTimeout(connect,fails?Math.min(12000,800*fails):1500)}
+
+/* simulated feed (for testing the page offline) */
+function stopSim(){simTimers.forEach(clearInterval);simTimers=[]}
+function startSim(){
+  stopWs();stopSim();mode="sim";
+  const now=Math.floor(Date.now()/1000);
+  MARKETS.forEach((m,mi)=>{
+    const fast=m.s.startsWith("1HZ"),step=fast?1:2,pip=m.s.includes("75")||m.s==="R_75"?4:2;
+    let price=1000+mi*137.31,w=newWeights();
+    const prices=[],times=[];
+    for(let k=HIST;k>0;k--){
+      if(k%80===0)w=newWeights();
+      price+= (Math.random()-.5)*6;price=Math.max(100,price);
+      prices.push(withDigit(price,pip,pick(w)));times.push(now-k*step);
+    }
+    loadHistory(m.s,prices,times,pip);
+    let n=0;
+    simTimers.push(setInterval(()=>{
+      if(++n%80===0)w=newWeights();
+      price+=(Math.random()-.5)*6;price=Math.max(100,price);
+      pushTick(m.s,withDigit(price,pip,pick(w)),Math.floor(Date.now()/1000)+0,pip);
+    },step*1000+mi*13));
+  });
+  updateState();log("SYS","Simulated feed running. Ticks are random, only for testing the page.");
+}
+function newWeights(){const w=Array(10).fill(1);for(let k=0;k<3;k++){w[Math.floor(Math.random()*10)]*=Math.random()<.5?.45:1.7}return w}
+function pick(w){const s=w.reduce((a,b)=>a+b,0);let r=Math.random()*s;for(let i=0;i<10;i++){r-=w[i];if(r<=0)return i}return 9}
+function withDigit(p,pip,dg){const f=Math.pow(10,pip);return Math.floor(p*f/10)*10/f+dg/f}
+
+/* ---------- analysis ---------- */
+function evalContract(m,c,d,ranks,start,cut,t){
+  const L=d.length,p=baseP(c),trades=[];
+  let stage=0,i=start;
+  while(i<L){
+    const x=d[i],r=ranks[i-start],w=isWin(c,x);
+    if(stage===0){if(r<=cut-1)stage=1}
+    else if(stage===1){if(!w)stage=2}
+    else if(w){
+      trades.push({i,t:t[i],res:i+1<L?isWin(c,d[i+1]):null,dg:x});
+      stage=0;i+=2;continue;
+    }
+    i++;
+  }
+  const done=trades.filter(x=>x.res!==null);
+  const wins=done.filter(x=>x.res).length,n=done.length,losses=n-wins;
+  const wr=n?wins/n:0;
+  const z=n?(wins-n*p)/Math.sqrt(n*p*(1-p)):0;
+  const lastT=trades[trades.length-1];
+  const pending=!!(lastT&&lastT.res===null);
+  const pay=0.95/p-1;
+  const N=L-start,series=new Array(N).fill(0);
+  let acc=0;const bump=new Array(N+1).fill(0);
+  done.forEach(x=>{const k=x.i+1-start;if(k<N)bump[k]+=x.res?pay:-1});
+  for(let k=0;k<N;k++){acc+=bump[k];series[k]=acc}
+  return {key:m.s+"|"+c.id,sym:m.s,c,n,wins,losses,wr,p,z,edge:wr-p,stage,pending,signalNow:pending,trades,done,series,pnl:acc,N,lastT};
+}
+function analyze(){
+  const res=[],inf={};
+  const N=cfg.lookback,cut=cfg.cut;
+  for(const m of MARKETS){
+    const b=buf[m.s];if(!b||b.d.length<40)continue;
+    const d=b.d,t=b.t,L=d.length,start=Math.max(0,L-N);
+    const counts=Array(10).fill(0);
+    for(let j=Math.max(0,start-W);j<start;j++)counts[d[j]]++;
+    const ranks=new Array(L-start);
+    for(let i=start;i<L;i++){
+      const x=d[i];counts[x]++;if(i-W>=0)counts[d[i-W]]--;
+      const c=counts[x];let r=0;
+      for(let k=0;k<10;k++)if(counts[k]<c||(counts[k]===c&&k<x))r++;
+      ranks[i-start]=r;
+    }
+    const order=[...Array(10).keys()].sort((a,b)=>counts[a]-counts[b]||a-b);
+    const rankBy=Array(10);order.forEach((dg,pos)=>rankBy[dg]=pos);
+    inf[m.s]={counts:counts.slice(),total:counts.reduce((a,b)=>a+b,0),rankBy,last:d[L-1],L};
+    if(!cfg.markets.includes(m.s))continue;
+    for(const id of cfg.contracts){
+      const c=CONTRACTS.find(x=>x.id===id);
+      res.push(evalContract(m,c,d,ranks,start,cut,t));
+    }
+  }
+  res.forEach(r=>{
+    const live=sigAt[r.key]&&Date.now()-sigAt[r.key]<10000;
+    r.sticky=!!(r.signalNow||live);
+    let bonus=0;
+    if(cfg.armedFirst)bonus=r.sticky?.6:r.stage===2?.4:r.stage===1?.15:0;
+    const ok=r.n>=cfg.minTrades;
+    let base=cfg.sort==="wr"?r.wr*4:cfg.sort==="trades"?r.n/4:r.z;
+    r.score=ok?base+bonus:-100+r.n;
+    r.ok=ok;
+  });
+  res.sort((a,b)=>b.score-a.score||b.n-a.n);
+  info=inf;cands=res;
+}
+
+/* ---------- events ---------- */
+function events(){
+  const watch=new Set(cands.filter(c=>c.ok).slice(0,6).map(c=>c.key));
+  if(pinned)watch.add(pinned);
+  const top=cands.find(c=>c.ok);
+  if(top&&top.key!==lastTop){
+    log("SCAN","Top setup: "+mName(top.sym)+" "+cLabel(top.c)+" · "+top.wins+"W "+top.losses+"L in the last "+cfg.lookback+" ticks");
+    lastTop=top.key;
+  }
+  for(const c of cands){
+    const pv=prevState[c.key];
+    const lt=c.lastT;
+    const cur={stage:c.stage,lastT:lt?lt.t:null,lastRes:lt?lt.res:undefined};
+    if(pv){
+      const w=watch.has(c.key);
+      if(lt&&lt.t!==pv.lastT){
+        sigAt[c.key]=Date.now();
+        if(w){log("SIGNAL",mName(c.sym)+" "+cLabel(c.c)+" · upper digit "+lt.dg+" · run the bot now");if(cfg.sound&&(!pinned||pinned===c.key||c===top))beep()}
+      }else if(lt&&lt.t===pv.lastT&&pv.lastRes===null&&lt.res!==null&&w){
+        log(lt.res?"WIN":"LOSS",mName(c.sym)+" "+cLabel(c.c)+" · next digit "+buf[c.sym].d[lt.i+1]+(lt.res?" · hit":" · miss"));
+      }
+      if(c.stage!==pv.stage&&w){
+        if(c.stage===2)log("ARMED",mName(c.sym)+" "+cLabel(c.c)+" · lower digit hit, waiting for an upper digit");
+        else if(c.stage===1)log("SETUP",mName(c.sym)+" · cursor on a "+(info[c.sym].rankBy[buf[c.sym].d.slice(-1)[0]]===0?"red":"yellow")+" bar");
+      }
+    }
+    prevState[c.key]=cur;
+  }
+}
+let actx=null;
+function beep(){
+  try{
+    actx=actx||new(window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.type="sine";o.frequency.value=880;g.gain.value=.09;o.connect(g);g.connect(actx.destination);
+    o.start();o.stop(actx.currentTime+.2);
+  }catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(180)}catch(e){}
+}
+
+/* ---------- render ---------- */
+const RC={0:"var(--r-red)",1:"var(--r-yellow)",8:"var(--r-blue)",9:"var(--r-green)"};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct=(x,dp=0)=>(x*100).toFixed(dp);
+function focusCand(){
+  if(pinned){const p=cands.find(c=>c.key===pinned);if(p)return p}
+  return cands.find(c=>c.ok)||cands[0]||null;
+}
+function stageText(c){
+  const lo=c.c.type==="over"?"≤ "+c.c.b:"≥ "+c.c.b,up=c.c.type==="over"?"> "+c.c.b:"< "+c.c.b;
+  if(c.sticky)return {n:3,go:true,t:"SIGNAL · upper digit appeared. Run the bot now."};
+  if(c.stage===2)return {n:2,t:"Armed · lower digit hit. Waiting for an upper digit ("+up+")."};
+  if(c.stage===1)return {n:1,t:"Cursor hit a "+(cfg.cut===1?"red":"red/yellow")+" bar. Waiting for a lower digit ("+lo+")."};
+  return {n:0,t:"Scanning · waiting for the cursor to land on a "+(cfg.cut===1?"red":"red or yellow")+" bar."};
+}
+function render(){
+  renderTicker();renderHero();renderFocus();renderBoard();
+  $("#pLook").textContent=cfg.lookback;updateState();
+}
+let tickBuilt=false;
+function renderTicker(){
+  const tr=$("#track");
+  if(!tickBuilt){
+    const one=MARKETS.map(m=>`<span class="ti" data-s="${m.s}"><b>${esc(m.n)}</b><span class="px">--</span><span class="ar"></span><span class="dg">-</span></span>`).join("");
+    tr.innerHTML=one+one;tickBuilt=true;
+  }
+  $$(".ti",tr).forEach(el=>{
+    const b=buf[el.dataset.s];if(!b||b.px==null)return;
+    $(".px",el).textContent=b.px.toFixed(b.pip);
+    const ar=$(".ar",el);
+    if(b.prev!=null){ar.textContent=b.px>=b.prev?"▲":"▼";ar.className="ar "+(b.px>=b.prev?"up":"dn")}
+    $(".dg",el).textContent=b.d[b.d.length-1];
+  });
+}
+function renderHero(){
+  const c=focusCand();
+  const ring=$("#ringBar"),mk=$("#ringMk");
+  $("#heroTtl").textContent=(pinned?"Pinned setup":"Top setup")+" · last "+cfg.lookback+" ticks";
+  $("#heroEy").textContent=pinned?"Pinned market":"Best market now";
+  const arm=cands.filter(x=>x.ok&&(x.stage===2||x.sticky)).length;
+  $("#armedCt").textContent=arm?arm+" armed":"";
+  if(!c){
+    $("#heroMkt").textContent="Scanning…";$("#heroCon").hidden=true;$("#heroBig").textContent="--";
+    $("#heroSub").textContent="collecting the last ticks from every market";
+    ["#tTrades","#tWL","#tBase","#tPnl"].forEach(s=>$(s).textContent="--");
+    ring.setAttribute("stroke-dasharray","0 264");mk.setAttribute("opacity","0");$("#ringTxt").textContent="--";
+    $("#chart").innerHTML=chartSVG(null);setStatus({n:0,t:"Waiting for data…"});$("#botset").innerHTML="";
+    return;
+  }
+  const m=MARKETS.find(x=>x.s===c.sym);
+  $("#heroMkt").textContent=m.f;
+  const con=$("#heroCon");con.hidden=false;con.textContent=cLabel(c.c);
+  $("#heroBig").innerHTML=c.n?pct(c.wr)+"<small>%</small>":"--";
+  const edge=(c.edge*100);
+  $("#heroSub").innerHTML=c.n
+    ?`win rate · <b class="${edge>=0?"up":"dn"}">${edge>=0?"+":""}${edge.toFixed(1)} pts</b> vs ${pct(c.p)}% baseline`+(c.ok?"":" · <span class='neu'>needs "+cfg.minTrades+"+ trades</span>")
+    :"no completed setups in this window yet";
+  $("#tTrades").textContent=c.n+(c.pending?"+1":"");
+  $("#tWL").innerHTML=`<span class="up">${c.wins}</span> / <span class="dn">${c.losses}</span>`;
+  $("#tBase").textContent=pct(c.p)+"%";
+  const pnl=c.pnl;
+  $("#tPnl").innerHTML=`<span class="${pnl>=0?"up":"dn"}">${pnl>=0?"+":""}${pnl.toFixed(2)}</span>`;
+  const frac=Math.max(0,Math.min(1,c.wr));
+  ring.setAttribute("stroke-dasharray",(frac*263.9).toFixed(1)+" 264");
+  mk.setAttribute("transform","rotate("+(c.p*360).toFixed(1)+" 50 50)");mk.setAttribute("opacity",".9");
+  $("#ringTxt").textContent=c.n?"×"+(c.wr/c.p).toFixed(2):"--";
+  $("#chartCap").textContent="last "+c.N+" ticks";
+  $("#chart").innerHTML=chartSVG(c);
+  setStatus(stageText(c));
+  $("#botset").innerHTML=`Set your bot to <code>${esc(c.sym)} · Prediction 1 Type: ${c.c.type} · Prediction 1: ${c.c.b}</code>`;
+}
+function setStatus(s){
+  const el=$("#status");el.classList.toggle("go",!!s.go);
+  $$(".steps i",el).forEach((i,k)=>i.classList.toggle("on",k<s.n));
+  $("#statusMsg").textContent=s.t;
+}
+function chartSVG(c){
+  const H=118;
+  let g=`<defs>
+    <linearGradient id="sunG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a86ff"/><stop offset=".55" stop-color="#2f7bff"/><stop offset="1" stop-color="#0b2a8a"/></linearGradient>
+    <linearGradient id="lineG" x1="0" x2="1"><stop offset="0" stop-color="#5b8dff"/><stop offset="1" stop-color="#27e1ff"/></linearGradient>
+    <linearGradient id="fillG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27e1ff" stop-opacity=".30"/><stop offset="1" stop-color="#27e1ff" stop-opacity="0"/></linearGradient>
+    <mask id="sunM"><rect width="600" height="190" fill="#fff"/><rect x="0" y="92" width="600" height="2.5"/><rect x="0" y="100" width="600" height="3.5"/><rect x="0" y="108" width="600" height="4.5"/></mask>
+    <clipPath id="above"><rect x="0" y="0" width="600" height="${H}"/></clipPath></defs>`;
+  g+=`<g clip-path="url(#above)"><circle cx="300" cy="${H}" r="80" fill="url(#sunG)" mask="url(#sunM)" opacity=".55"/></g>`;
+  let grid="";
+  for(let k=0;k<=6;k++){const y=H+Math.pow(k/6,2)*(190-H);grid+=`<line x1="0" y1="${y.toFixed(1)}" x2="600" y2="${y.toFixed(1)}"/>`}
+  for(let xb=-600;xb<=1200;xb+=100){grid+=`<line x1="${(300+(xb-300)*.1).toFixed(1)}" y1="${H}" x2="${xb}" y2="190"/>`}
+  g+=`<g stroke="rgba(70,140,255,.30)" stroke-width="1" fill="none">${grid}<line x1="0" y1="${H}" x2="600" y2="${H}" stroke="rgba(39,225,255,.45)"/></g>`;
+  if(!c||!c.series.length){
+    g+=`<text x="300" y="${H-14}" text-anchor="middle" fill="#7a90bf" font-size="12" font-family="monospace" letter-spacing="2">NO SETUPS YET</text>`;
+    return g;
+  }
+  const s=c.series,N=s.length;
+  let mn=Math.min(0,...s),mx=Math.max(0,...s);
+  if(mx-mn<1){mx+=.5;mn-=.5}
+  const top=34,bot=172,y=v=>bot-(v-mn)/(mx-mn)*(bot-top);
+  const x=i=>(N>1?i/(N-1):1)*600;
+  let d="";s.forEach((v,i)=>{d+=(i?"L":"M")+x(i).toFixed(1)+" "+y(v).toFixed(1)});
+  const y0=y(0);
+  g+=`<line x1="0" y1="${y0.toFixed(1)}" x2="600" y2="${y0.toFixed(1)}" stroke="rgba(169,211,255,.35)" stroke-dasharray="4 5"/>`;
+  g+=`<path d="${d}L600 ${y0.toFixed(1)}L0 ${y0.toFixed(1)}Z" fill="url(#fillG)"/>`;
+  g+=`<path class="curve" d="${d}" fill="none" stroke="url(#lineG)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+  c.done.forEach(t=>{const k=t.i+1-(buf[c.sym].d.length-N);if(k<0||k>=N)return;
+    g+=`<circle cx="${x(k).toFixed(1)}" cy="${y(s[k]).toFixed(1)}" r="3.2" fill="${t.res?"#2dffb3":"#ff4f7b"}"/>`});
+  g+=`<circle cx="600" cy="${y(s[N-1]).toFixed(1)}" r="4.5" fill="#fff" stroke="#27e1ff" stroke-width="2"/>`;
+  return g;
+}
+function renderFocus(){
+  const c=focusCand();
+  const bars=$("#bars");
+  $("#pinTag").innerHTML=pinned?`<button class="chip" id="unpin" style="padding:3px 8px;font-size:9.5px">pinned · unpin</button>`:"";
+  const un=$("#unpin");if(un)un.onclick=()=>{pinned=null;touch()};
+  if(!c||!info[c.sym]){
+    bars.innerHTML="";$("#hudDg").textContent="-";$("#intelH").textContent="Intel";
+    $$("#chk li").forEach(l=>l.classList.remove("on"));$("#intelMeta").textContent="";return;
+  }
+  const inf=info[c.sym],cur=inf.last,rk=inf.rankBy[cur];
+  $("#hud").style.setProperty("--rc",RC[rk]||"var(--cyan)");
+  $("#hudDg").textContent=cur;
+  $("#hudLb").textContent=rk===0?"red bar":rk===1?"yellow bar":rk===9?"green bar":rk===8?"blue bar":"last digit";
+  $("#intelH").textContent=mName(c.sym)+" · "+cLabel(c.c);
+  const lo=c.c.type==="over"?"≤ "+c.c.b:"≥ "+c.c.b,up=c.c.type==="over"?"> "+c.c.b:"< "+c.c.b;
+  const st=stageText(c);
+  const items=$$("#chk li");
+  items[0].textContent="Cursor lands on a "+(cfg.cut===1?"red":"red or yellow")+" bar";
+  items[1].textContent="Then a lower digit ("+lo+")";
+  items[2].textContent="Then an upper digit ("+up+"): run the bot";
+  items.forEach((li,k)=>li.classList.toggle("on",k<st.n));
+  $("#intelMeta").innerHTML=`frequency window ${Math.min(W,inf.L)} ticks<br>trades checked over the last ${cfg.lookback} ticks`;
+  const mx=Math.max(...inf.counts,1);
+  bars.innerHTML=inf.counts.map((n,dg)=>{
+    const r=inf.rankBy[dg],cl=r===9?"g":r===8?"b":r===1?"y":r===0?"r":"";
+    const w=isWin(c.c,dg);
+    return `<div class="bc ${cl} ${w?"w":""} ${dg===cur?"cur":""}"><div class="pc">${(n/inf.total*100).toFixed(1)}</div><div class="col"><div class="fill" style="height:${Math.max(6,n/mx*100)}%"></div></div><div class="dg">${dg}</div></div>`;
+  }).join("");
+}
+function renderBoard(){
+  const rows=$("#rows");
+  const ok=cands.filter(c=>c.ok).length;
+  $("#boardCt").textContent=cands.length?cands.length+" scanned":"";
+  $("#boardArm").innerHTML=ok?`<b>${cands.filter(c=>c.ok&&(c.stage===2||c.sticky)).length}</b> armed`:"";
+  $("#boardSub").textContent="ranked by "+(cfg.sort==="fit"?"fit with the strategy":cfg.sort==="wr"?"recent win rate":"number of trades");
+  if(!cands.length){rows.innerHTML=`<div class="empty">Waiting for ticks… pick at least one contract and one market in Scan settings.</div>`;$("#bMore").hidden=true;return}
+  const f=focusCand();
+  const list=showAll?cands:cands.slice(0,10);
+  rows.innerHTML=list.map((c,i)=>{
+    const st=c.sticky?["s","SIGNAL"]:c.stage===2?["a","ARMED"]:c.stage===1?["w","WATCH"]:["","SCAN"];
+    const dots=c.trades.slice(-7).map(t=>`<i class="${t.res===null?"p":t.res?"":"l"}"></i>`).join("")||`<span>no setups yet</span>`;
+    return `<button class="rw ${f&&f.key===c.key?"fc":""} ${c.ok?"":"dim"}" data-k="${c.key}">
+      <span class="rk">${i+1}</span>
+      <span class="who">${esc(mName(c.sym))}<em>${cLabel(c.c)}</em></span>
+      <span class="wr ${c.n&&c.edge>=0?"up":c.n?"dn":""}">${c.n?pct(c.wr)+"%":"--"}<small>${c.wins}W · ${c.losses}L</small></span>
+      <span class="dots">${dots}</span>
+      <span class="st ${st[0]}">${st[1]}</span></button>`;
+  }).join("");
+  const more=$("#bMore");
+  if(cands.length>10){more.hidden=false;more.textContent=showAll?"Show top 10":"Show all "+cands.length}else more.hidden=true;
+}
+
+/* ---------- loop ---------- */
+function refresh(){dirty=false;analyze();events();render()}
+function touch(){if(!dirty){dirty=true;setTimeout(refresh,250)}}
+setInterval(touch,1000);
+
+/* ---------- controls ---------- */
+function buildControls(){
+  $("#cChips").innerHTML=CONTRACTS.map(c=>`<button class="chip" data-c="${c.id}" aria-pressed="false">${cLabel(c)}</button>`).join("");
+  $("#mChips").innerHTML=MARKETS.map(m=>`<button class="chip" data-m="${m.s}" aria-pressed="false">${esc(m.n)}</button>`).join("");
+  syncControls();
+}
+function syncControls(){
+  $$("[data-c]").forEach(b=>b.setAttribute("aria-pressed",cfg.contracts.includes(b.dataset.c)));
+  $$("[data-m]").forEach(b=>b.setAttribute("aria-pressed",cfg.markets.includes(b.dataset.m)));
+  [["#sLook","lookback"],["#sCut","cut"],["#sMin","minTrades"],["#sSort","sort"]].forEach(([s,k])=>
+    $$("button",$(s)).forEach(b=>b.setAttribute("aria-pressed",String(cfg[k])===b.dataset.v)));
+  $("#bArmed").setAttribute("aria-pressed",cfg.armedFirst);
+  $("#bSound").setAttribute("aria-pressed",cfg.sound);
+  $("#inApp").value=cfg.appId;$("#inEp").value=cfg.endpoint;
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("button");if(!t)return;
+  if(t.dataset.c){const i=cfg.contracts.indexOf(t.dataset.c);i>=0?cfg.contracts.splice(i,1):cfg.contracts.push(t.dataset.c)}
+  else if(t.dataset.m){const i=cfg.markets.indexOf(t.dataset.m);i>=0?cfg.markets.splice(i,1):cfg.markets.push(t.dataset.m)}
+  else if(t.dataset.set){cfg.contracts=t.dataset.set==="over"?["O1","O2","O3"]:t.dataset.set==="under"?["U9","U8","U7"]:CONTRACTS.map(c=>c.id)}
+  else if(t.parentElement&&t.parentElement.classList.contains("seg")){
+    const k={sLook:"lookback",sCut:"cut",sMin:"minTrades",sSort:"sort"}[t.parentElement.id];
+    cfg[k]=k==="sort"?t.dataset.v:Number(t.dataset.v);
+  }
+  else if(t.id==="bArmed")cfg.armedFirst=!cfg.armedFirst;
+  else if(t.id==="bSound"){cfg.sound=!cfg.sound;if(cfg.sound){beep();log("SYS","Alerts on. A beep and vibration fire when a signal appears.")}}
+  else if(t.id==="bMore")showAll=!showAll;
+  else if(t.id==="bConn"){cfg.appId=$("#inApp").value.trim()||"1089";cfg.endpoint=$("#inEp").value.trim()||defaults.endpoint;cfg.v=2;fails=0;save();connect()}
+  else if(t.id==="bSim"){startSim()}
+  else if(t.classList.contains("rw")){pinned=pinned===t.dataset.k?null:t.dataset.k}
+  else return;
+  save();syncControls();Object.keys(prevState).forEach(k=>{if(!cfg.contracts.includes(k.split("|")[1]))delete prevState[k]});
+  refresh();
+});
+
+/* ---------- boot ---------- */
+buildControls();
+log("SYS","Digit Radar ready. Watching 10 markets for: red/yellow bar → lower digit → upper digit.");
+refresh();
+if(/[?&]sim\b/.test(location.search))startSim();else connect();
+})();
+</script>
+</body>
+</html>
